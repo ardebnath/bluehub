@@ -1,0 +1,4 @@
+#IDE 
+.vscode/
+#Environment files
+.venv/
