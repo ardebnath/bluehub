@@ -1,15 +1,64 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
-    <title>BlueHub</title>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>BlueHub | Private Voice</title>
+
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 
 <body>
-    <h1>BlueHub</h1>
-    <p>Private voice communication system</p>
-    <p>Python server is running.</p>
+
+    <main class="container">
+
+        <h1>BlueHub</h1>
+        <p class="subtitle">Private voice communication</p>
+
+        <section id="home">
+            <button id="createBtn">
+                Create Private Room
+            </button>
+        </section>
+
+        <section id="room" hidden>
+
+            <h2>Private Room</h2>
+
+            <p id="roomId"></p>
+
+            <input id="inviteLink" readonly placeholder="Invitation link">
+
+            <button id="copyBtn">Copy Invitation Link</button>
+
+            <p id="status">Waiting for another person...</p>
+
+            <div class="call-controls">
+
+                <button id="callBtn" disabled>
+                    Start Call
+                </button>
+
+                <button id="muteBtn" disabled>
+                    Mute
+                </button>
+
+                <button id="endBtn" disabled>
+                    End Call
+                </button>
+
+            </div>
+
+        </section>
+
+        <audio id="remoteAudio" autoplay playsinline></audio>
+
+    </main>
+
+    <script src="/static/call.js"></script>
+
 </body>
 
 </html>
