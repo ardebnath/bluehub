@@ -85,3 +85,28 @@ input {
     background: #e45c65;
     color: white;
 }
+
+#securityPanel {
+    margin-top: 25px;
+    padding: 20px;
+    border: 1px solid #2878c7;
+    border-radius: 12px;
+    background: rgba(20, 70, 120, 0.12);
+    text-align: center;
+}
+
+#verificationCode {
+    margin: 20px 0;
+    padding: 18px 8px;
+    border-radius: 10px;
+    background: #101d30;
+    color: #55b5ff;
+    font-size: clamp(17px, 4vw, 25px);
+    font-weight: bold;
+    letter-spacing: 2px;
+    overflow-wrap: anywhere;
+}
+
+#verificationStatus {
+    font-size: 14px;
+}

@@ -31,9 +31,13 @@
 
             <input id="inviteLink" readonly placeholder="Invitation link">
 
-            <button id="copyBtn">Copy Invitation Link</button>
+            <button id="copyBtn">
+                Copy Invitation Link
+            </button>
 
-            <p id="status">Waiting for another person...</p>
+            <p id="status">
+                Waiting for another person...
+            </p>
 
             <div class="call-controls">
 
@@ -50,6 +54,31 @@
                 </button>
 
             </div>
+
+            <!-- SECURITY VERIFICATION PANEL -->
+
+            <section id="securityPanel" hidden>
+
+                <h2>Security Verification</h2>
+
+                <p>
+                    Compare this code with the other participant
+                    using a separate trusted communication channel.
+                </p>
+
+                <div id="verificationCode">
+                    Waiting for connection...
+                </div>
+
+                <p id="verificationStatus">
+                    Waiting for WebRTC negotiation...
+                </p>
+
+                <p class="subtitle">
+                    If the codes do not match, end the call.
+                </p>
+
+            </section>
 
         </section>
 

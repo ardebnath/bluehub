@@ -9,6 +9,13 @@ const statusText = document.getElementById("status");
 const inviteLink = document.getElementById("inviteLink");
 const remoteAudio = document.getElementById("remoteAudio");
 
+const securityPanel = document.getElementById("securityPanel");
+const verificationCode = document.getElementById("verificationCode");
+const verificationStatus = document.getElementById("verificationStatus");
+
+let verificationStarted = false;
+
+
 let roomId = null;
 let token = null;
 let socket = null;
@@ -28,6 +35,95 @@ const rtcConfig = {
 
 function setStatus(message) {
     statusText.textContent = message;
+
+    function getFingerprints(sdp) {
+        if (!sdp) {
+            throw new Error("SDP description unavailable.");
+        }
+
+        const matches = [
+            ...sdp.matchAll(/^a=fingerprint:(sha-256)\s+([A-F0-9:]+)$/gim)
+        ];
+
+        const fingerprints = [
+            ...new Set(
+                matches.map(match =>
+                    match[1].toLowerCase() + ":" +
+                    match[2].replace(/:/g, "").toLowerCase()
+                )
+            )
+        ].sort();
+
+        if (fingerprints.length === 0) {
+            throw new Error("No SHA-256 DTLS fingerprint found.");
+        }
+
+        return fingerprints;
+    }
+
+    async function generateVerificationCode() {
+        if (!peer ||
+            !peer.localDescription ||
+            !peer.remoteDescription) {
+            return;
+        }
+
+        if (verificationStarted) return;
+
+        verificationStarted = true;
+
+        try {
+            const local = getFingerprints(peer.localDescription.sdp);
+            const remote = getFingerprints(peer.remoteDescription.sdp);
+
+            const combined = [...local, ...remote].sort();
+
+            const data = new TextEncoder().encode(
+                "BlueHub-Security-V1|" + combined.join("|")
+            );
+
+            const digest = await crypto.subtle.digest("SHA-256", data);
+
+            const hex = Array.from(new Uint8Array(digest))
+                .slice(0, 16)
+                .map(byte => byte.toString(16).padStart(2, "0"))
+                .join("")
+                .toUpperCase();
+
+            const formatted = hex.match(/.{1,4}/g).join("-");
+
+            verificationCode.textContent = formatted;
+
+            verificationStatus.textContent =
+                "Code generated. Compare it with the other participant.";
+
+            securityPanel.hidden = false;
+
+        } catch (error) {
+            verificationStarted = false;
+
+            verificationCode.textContent = "Unavailable";
+
+            verificationStatus.textContent =
+                "Verification error: " + error.message;
+
+            securityPanel.hidden = false;
+
+            console.error("Verification error:", error);
+        }
+    }
+
+    function resetVerification() {
+        verificationStarted = false;
+
+        securityPanel.hidden = true;
+
+        verificationCode.textContent = "Waiting for connection...";
+
+        verificationStatus.textContent =
+            "Waiting for WebRTC negotiation...";
+    }
+
 }
 
 function sendSignal(message) {
@@ -136,6 +232,7 @@ async function handleOffer(message) {
         });
 
         await connection.setRemoteDescription(message.offer);
+        await generateVerificationCode();
 
         for (const candidate of pendingCandidates) {
             await connection.addIceCandidate(candidate);
@@ -166,6 +263,7 @@ async function handleAnswer(message) {
     if (!peer) return;
 
     await peer.setRemoteDescription(message.answer);
+    await generateVerificationCode();
 
     for (const candidate of pendingCandidates) {
         await peer.addIceCandidate(candidate);
@@ -326,6 +424,7 @@ endBtn.onclick = () => {
     callBtn.disabled = !peerReady;
 
     setStatus("Call ended.");
+    resetVerification();
 };
 
 // Join using an invitation link
