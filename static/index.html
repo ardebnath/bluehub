@@ -1,93 +1,94 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>BlueHub | Private Voice</title>
-
-    <link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111f">
+  <meta name="description" content="BlueHub private voice rooms for two people.">
+  <title>BlueHub — Private voice, simply</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/call.js" defer></script>
 </head>
 
 <body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="BlueHub home"><span class="brand-mark"
+          aria-hidden="true">B</span><span>bluehub</span></a>
+      <span class="privacy-note"><span class="tiny-dot"></span> Private by invitation</span>
+    </header>
 
-    <main class="container">
+    <section class="hero" aria-labelledby="headline">
+      <div class="eyebrow"><span class="eyebrow-line"></span> YOUR SPACE TO TALK</div>
+      <h1 id="headline">A quieter way<br>to <span>connect.</span></h1>
+      <p class="intro">A private voice room for you and one other person.<br class="desktop-break"> No accounts. Just a
+        link and a conversation.</p>
+    </section>
 
-        <h1>BlueHub</h1>
-        <p class="subtitle">Private voice communication</p>
+    <section class="card" aria-live="polite">
+      <section id="home" class="home-panel">
+        <div class="card-heading">
+          <div><span class="step-label">GET STARTED</span>
+            <h2>Make it a private room.</h2>
+          </div><span class="lock-icon" aria-hidden="true">⌑</span>
+        </div>
+        <p class="card-copy">Create a one time invitation and share it with the person you want to call.</p>
+        <button id="createBtn" class="button button-primary"><span>Create a private room</span><span
+            aria-hidden="true">↗</span></button>
+        <p class="microcopy">Room links expire automatically after 24 hours.</p>
+      </section>
 
-        <section id="home">
-            <button id="createBtn">
-                Create Private Room
-            </button>
-        </section>
+      <section id="room" hidden>
+        <div class="card-heading">
+          <div><span class="step-label">YOUR PRIVATE ROOM</span>
+            <h2>Ready when you are.</h2>
+          </div><span id="roomBadge" class="room-badge">SECURE LINK</span>
+        </div>
+        <p id="roomId" class="room-id"></p>
+        <label class="field-label" for="inviteLink">INVITATION LINK</label>
+        <div class="invite-row"><input id="inviteLink" readonly aria-label="Invitation link"><button id="copyBtn"
+            class="button button-secondary">Copy</button></div>
+        <button id="shareBtn" class="share-button" hidden>↗ &nbsp; Share invitation</button>
 
-        <section id="room" hidden>
+        <div class="status-card"><span id="statusDot" class="status-dot"></span>
+          <div>
+            <p id="status" role="status">Preparing your room…</p>
+            <p id="duration" class="duration" hidden>00:00</p>
+          </div>
+        </div>
+        <div class="call-controls">
+          <button id="callBtn" class="button button-primary" disabled>Start voice call <span
+              aria-hidden="true">↗</span></button>
+          <button id="muteBtn" class="button button-secondary" disabled>Mute microphone</button>
+          <button id="endBtn" class="button button-danger" disabled>End call</button>
+        </div>
+        <details class="audio-help">
+          <summary>Having trouble with your microphone?</summary>
+          <p>Allow microphone access when your browser asks. On Android, use Chrome or another browser that supports
+            WebRTC. BlueHub needs HTTPS for microphone access.</p>
+        </details>
 
-            <h2>Private Room</h2>
-
-            <p id="roomId"></p>
-
-            <input id="inviteLink" readonly placeholder="Invitation link">
-
-            <button id="copyBtn">
-                Copy Invitation Link
-            </button>
-
-            <p id="status">
-                Waiting for another person...
-            </p>
-
-            <div class="call-controls">
-
-                <button id="callBtn" disabled>
-                    Start Call
-                </button>
-
-                <button id="muteBtn" disabled>
-                    Mute
-                </button>
-
-                <button id="endBtn" disabled>
-                    End Call
-                </button>
-
+        <section id="securityPanel" class="verify-panel" hidden aria-labelledby="verifyTitle">
+          <div class="verify-heading"><span class="verify-icon" aria-hidden="true">✓</span>
+            <div><span class="step-label">OPTIONAL SAFETY CHECK</span>
+              <h3 id="verifyTitle">Compare your codes</h3>
             </div>
-
-            <!-- SECURITY VERIFICATION PANEL -->
-
-            <section id="securityPanel" hidden>
-
-                <h2>Security Verification</h2>
-
-                <p>
-                    Compare this code with the other participant
-                    using a separate trusted communication channel.
-                </p>
-
-                <div id="verificationCode">
-                    Waiting for connection...
-                </div>
-
-                <p id="verificationStatus">
-                    Waiting for WebRTC negotiation...
-                </p>
-
-                <p class="subtitle">
-                    If the codes do not match, end the call.
-                </p>
-
-            </section>
-
+          </div>
+          <p class="verify-copy">Read this code to each other over a separate trusted channel. It is derived from this
+            call’s WebRTC certificates.</p>
+          <div id="verificationCode" class="verification-code">Waiting for connection…</div>
+          <p id="verificationStatus" class="verification-status">Not verified. Compare the codes before confirming.</p>
+          <button id="confirmBtn" class="button button-secondary" disabled>I confirmed the codes match</button>
+          <p class="microcopy">Manual comparison helps detect an unexpected connection. It does not identify a person by
+            itself.</p>
         </section>
+      </section>
+    </section>
 
-        <audio id="remoteAudio" autoplay playsinline></audio>
-
-    </main>
-
-    <script src="/static/call.js"></script>
-
+    <footer><span>BLUEHUB</span><span>Voice only · Two people · Encrypted WebRTC media</span></footer>
+    <audio id="remoteAudio" autoplay playsinline></audio>
+  </main>
 </body>
 
 </html>

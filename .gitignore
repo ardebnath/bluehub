@@ -2,3 +2,7 @@
 .vscode/
 #Environment files
 .venv/
+# something i don't want in git
+.test/
+._pycache_/
+readme_for_deb.txt
