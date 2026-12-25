@@ -175,6 +175,26 @@ class BlueHubTests(unittest.TestCase):
         )
         self.assertEqual(self.a.get("/api/rooms").json()["rooms"][0]["id"], room["id"])
 
+    def test_join_by_room_id_requires_and_completes_owner_approval(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        room = self.create_room(self.a)
+        request_response = self.b.post(
+            "/api/rooms/request-access",
+            json={"room_id": room["id"].lower()},
+            headers=self.headers(self.b),
+        )
+        self.assertEqual(request_response.status_code, 200, request_response.text)
+        self.assertEqual(self.b.get("/api/rooms").json()["rooms"], [])
+        pending = self.a.get("/api/invitations/pending").json()["invitations"]
+        self.assertEqual(pending[0]["kind"], "room_id")
+        approved = self.a.post(
+            f"/api/room-join-requests/{pending[0]['id']}/approve",
+            headers=self.headers(self.a),
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(self.b.get("/api/rooms").json()["rooms"][0]["id"], room["id"])
+
     def test_invitation_is_approved_by_owner_and_single_use(self):
         self.register(self.a, "alice")
         self.register(self.b, "bobby")

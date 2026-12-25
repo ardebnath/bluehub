@@ -86,6 +86,20 @@
             Create room
           </button>
         </div>
+        <form id="joinRoomForm" class="create-row join-room-row">
+          <label
+            >Join by room ID<input
+              id="joinRoomId"
+              inputmode="text"
+              autocomplete="off"
+              maxlength="10"
+              pattern="[A-HJ-NP-Z2-9]{10}"
+              placeholder="10-character room ID"
+              required /></label
+          ><button class="button button-secondary" type="submit">
+            Request access
+          </button>
+        </form>
         <section>
           <div class="section-head small">
             <h3>Your rooms</h3>

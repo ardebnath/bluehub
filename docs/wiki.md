@@ -375,3 +375,9 @@ The long-term goal is not simply to create a webpage that makes calls.
 It is to build an independent communication infrastructure that the project owner can operate, maintain, secure, and expand.
 
 **BLUEHUB — Your Server. Your Communication. Your Control.**
+
+# BlueHub V2 implementation update
+
+The dashboard lists persistent rooms for authorized members. A user can join through an invitation or enter a room ID to request membership. In both cases the owner approves or rejects the request. Room IDs are not credentials. Room membership is stored separately from live WebSocket connections. WebSockets authenticate the session and verify membership before relaying WebRTC offer, answer, ICE, or video consent messages. Voice starts first; both people must consent before video signalling is allowed.
+
+Install dependencies, migrate the database, and start Uvicorn using the commands in the project README. Keep one worker. Mobile microphone and camera use requires HTTPS.

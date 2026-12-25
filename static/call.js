@@ -165,11 +165,19 @@ async function loadPending() {
     c.className = "room-item";
     const p = document.createElement("p");
     p.textContent = `${i.username} requested access to ${i.room_name}`;
+    const approvePath =
+      i.kind === "room_id"
+        ? `/api/room-join-requests/${i.id}/approve`
+        : `/api/invitations/${i.id}/approve`;
+    const rejectPath =
+      i.kind === "room_id"
+        ? `/api/room-join-requests/${i.id}/reject`
+        : `/api/invitations/${i.id}/reject`;
     c.append(
       p,
       button("Approve", "button button-primary", async () => {
         try {
-          await api(`/api/invitations/${i.id}/approve`, { method: "POST" });
+          await api(approvePath, { method: "POST" });
           await loadDashboard(state.user);
         } catch (x) {
           globalStatus(x.message);
@@ -177,7 +185,7 @@ async function loadPending() {
       }),
       button("Reject", "button button-secondary", async () => {
         try {
-          await api(`/api/invitations/${i.id}/reject`, { method: "POST" });
+          await api(rejectPath, { method: "POST" });
           await loadPending();
         } catch (x) {
           globalStatus(x.message);
@@ -185,6 +193,19 @@ async function loadPending() {
       }),
     );
     list.append(c);
+  }
+}
+async function requestRoomById(event) {
+  event.preventDefault();
+  try {
+    const result = await api("/api/rooms/request-access", {
+      method: "POST",
+      body: JSON.stringify({ room_id: $("joinRoomId").value }),
+    });
+    globalStatus(`Access requested for ${result.room_name}. The owner must approve it.`);
+    $("joinRoomId").value = "";
+  } catch (error) {
+    globalStatus(error.message);
   }
 }
 async function loadDevices() {
@@ -635,6 +656,7 @@ $("loginTab").onclick = () => setMode("login");
 $("registerTab").onclick = () => setMode("register");
 $("authForm").onsubmit = authenticate;
 $("createRoomBtn").onclick = createRoom;
+$("joinRoomForm").onsubmit = requestRoomById;
 $("refreshBtn").onclick = () =>
   loadDashboard(state.user).catch((e) => globalStatus(e.message));
 $("requestInviteBtn").onclick = requestInvite;

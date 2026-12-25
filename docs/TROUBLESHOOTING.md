@@ -192,3 +192,9 @@ Never share passwords, private invitation tokens, API keys, or other secrets in 
 Fix the root cause instead of hiding the error.
 
 Test the affected feature after every fix and document the solution if it may happen again.
+
+## Join by room ID
+
+Sign in, enter the 10-character ID under **Join by room ID**, and select **Request access**. The room owner must approve the request under **Requests to join**. Refresh the dashboard after approval. If the server says the room is unavailable, check the ID and whether the room already has two active members. A room ID alone does not open the room.
+
+For call issues, confirm both users opened the same room, allow microphone access, use HTTPS on phones, inspect browser console/WebSocket errors, and configure TURN when direct ICE connectivity fails. Keep one Uvicorn worker.

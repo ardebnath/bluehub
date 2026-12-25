@@ -126,3 +126,7 @@ Potential improvements:
 This document describes the intended architecture. Verify each component against the actual source code before treating it as implemented.
 
 **BlueHub principle:** The server manages communication; WebRTC handles real-time media.
+
+## BlueHub V2 implementation update
+
+The current backend uses FastAPI, SQLAlchemy, Alembic, and SQLite. Rooms persist across disconnects and restarts. Room IDs are identifiers only. Signed-in users can request access by entering a room ID; the owner approves or rejects this request in the dashboard. Invitation links use the same owner approval rule. Authenticated WebSockets check active membership before relaying signalling. The server keeps active sockets in process memory, so run one Uvicorn worker. Calls use WebRTC DTLS-SRTP and are not recorded.

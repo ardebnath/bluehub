@@ -41,6 +41,7 @@ from .models import (
     Device,
     Invitation,
     Room,
+    RoomJoinRequest,
     RoomMember,
     Session,
     User,
@@ -517,18 +518,115 @@ def pending_invitations(auth=Depends(current_auth), db: DBSession = Depends(get_
             Invitation.expires_at > utcnow(),
         )
     ).all()
-    return {
-        "invitations": [
-            {
-                "id": item.id,
-                "room_id": room.id,
-                "room_name": room.room_name,
-                "username": requester.username,
-                "expires_at": item.expires_at.isoformat(),
-            }
-            for item, room, requester in rows
-        ]
-    }
+    result = [
+        {
+            "kind": "invitation",
+            "id": item.id,
+            "room_id": room.id,
+            "room_name": room.room_name,
+            "username": requester.username,
+            "expires_at": item.expires_at.isoformat(),
+        }
+        for item, room, requester in rows
+    ]
+    room_requests = db.execute(
+        select(RoomJoinRequest, Room, User)
+        .join(Room, RoomJoinRequest.room_id == Room.id)
+        .join(User, RoomJoinRequest.user_id == User.id)
+        .where(Room.owner_id == user.id, RoomJoinRequest.status == "pending")
+    ).all()
+    result.extend(
+        {
+            "kind": "room_id",
+            "id": request.id,
+            "room_id": room.id,
+            "room_name": room.room_name,
+            "username": requester.username,
+        }
+        for request, room, requester in room_requests
+    )
+    return {"invitations": result}
+
+
+@app.post("/api/rooms/request-access")
+async def request_room_access_by_id(
+    payload: dict[str, str],
+    request: Request,
+    auth=Depends(csrf_protected),
+    db: DBSession = Depends(get_db),
+):
+    user, _device, _session = auth
+    room_id = payload.get("room_id", "").strip().upper()
+    if not re.fullmatch(r"[A-Z2-9]{10}", room_id):
+        raise HTTPException(404, "Room unavailable")
+    if not await allow((str(user.id), "room_id_request"), 10, 600):
+        raise HTTPException(429, "Too many room requests. Try again later.")
+    room = db.get(Room, room_id)
+    if not room or room.room_status != "active" or room.owner_id == user.id:
+        raise HTTPException(404, "Room unavailable")
+    if get_member(db, room_id, user.id):
+        raise HTTPException(409, "You already have access to this room")
+    join_request = db.scalar(
+        select(RoomJoinRequest).where(
+            RoomJoinRequest.room_id == room_id,
+            RoomJoinRequest.user_id == user.id,
+        )
+    )
+    if join_request and join_request.status == "pending":
+        return {"status": "pending", "room_name": room.room_name}
+    if member_count(db, room_id) >= 2:
+        raise HTTPException(409, "This room already has two active members")
+    if join_request:
+        join_request.status = "pending"
+        join_request.created_at = utcnow()
+        join_request.handled_at = None
+    else:
+        db.add(RoomJoinRequest(room_id=room_id, user_id=user.id))
+    audit(db, user.id, "room_id_access_requested", {"room_id": room_id})
+    db.commit()
+    return {"status": "pending", "room_name": room.room_name}
+
+
+@app.post("/api/room-join-requests/{request_id}/approve")
+def approve_room_id_request(
+    request_id: int,
+    auth=Depends(csrf_protected),
+    db: DBSession = Depends(get_db),
+):
+    user, _device, _session = auth
+    join_request = db.get(RoomJoinRequest, request_id)
+    if not join_request or join_request.status != "pending":
+        raise HTTPException(404, "Room request unavailable")
+    room = get_owned_room(db, join_request.room_id, user.id)
+    if member_count(db, room.id) >= 2:
+        raise HTTPException(409, "Room membership is full")
+    db.add(RoomMember(room_id=room.id, user_id=join_request.user_id, role="member"))
+    join_request.status = "approved"
+    join_request.handled_at = utcnow()
+    audit(db, user.id, "room_id_request_approved", {"room_id": room.id})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Room membership is full")
+    return {"ok": True}
+
+
+@app.post("/api/room-join-requests/{request_id}/reject")
+def reject_room_id_request(
+    request_id: int,
+    auth=Depends(csrf_protected),
+    db: DBSession = Depends(get_db),
+):
+    user, _device, _session = auth
+    join_request = db.get(RoomJoinRequest, request_id)
+    if not join_request or join_request.status != "pending":
+        raise HTTPException(404, "Room request unavailable")
+    get_owned_room(db, join_request.room_id, user.id)
+    join_request.status = "rejected"
+    join_request.handled_at = utcnow()
+    db.commit()
+    return {"ok": True}
 
 
 @app.post("/api/invitations/{invitation_id}/approve")

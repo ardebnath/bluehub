@@ -102,3 +102,7 @@ The development approach is incremental: build, test, document, and improve each
 6. Prioritise security before public deployment.
 
 **Long-term goal:** A reliable, private communication system that BlueHub can host and maintain independently.
+
+## Current V2 status
+
+Implemented: modular FastAPI app, SQLAlchemy/Alembic, PIN/session/device authentication, persistent rooms, invitation approval, room-ID access requests with owner approval, authenticated signalling, voice call flow, and video consent messages. Remaining validation: test on two physical Android phones, exercise network recovery and camera permissions, run concurrent membership and migration tests, configure production HTTPS/TURN, prepare the Raspberry Pi service and backups, and arrange independent security review.

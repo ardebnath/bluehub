@@ -59,6 +59,8 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000 --workers 1 --ws-max-size
 
 Open <http://127.0.0.1:8000>. Register a username and a six to twelve digit PIN, then create a room. Share its invitation with the second person. They register or sign in, request access, and wait for the room owner to approve them. Approved members can sign in later and reopen the room from the dashboard.
 
+You can also request membership by entering the room's 10-character room ID in **Join by room ID** on the dashboard. The room owner sees the request in **Requests to join** and must approve it. A room ID does not grant access by itself.
+
 Keep one Uvicorn worker. Active WebSocket connections are held in process memory, so multiple workers would not share signalling state.
 
 ## Environment settings
