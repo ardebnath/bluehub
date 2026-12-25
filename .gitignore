@@ -2,7 +2,11 @@
 .vscode/
 #Environment files
 .venv/
+.env
+__pycache__/
+*.py[cod]
 # something i don't want in git
 .test/
 ._pycache_/
 readme_for_deb.txt
+rooms-before-v2.db

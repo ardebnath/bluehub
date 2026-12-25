@@ -1,116 +1,306 @@
 import tempfile
 import unittest
-from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 
-import app as bluehub
-from security.identity import verification_code
+import app.database as database
+import app.main as bluehub
+from app.models import Base, Call, RoomMember, Session, User, utcnow
+from app.security import verify_pin
+from app.rate_limit import reset_for_tests
 
 
 class BlueHubTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        bluehub.DB_PATH = Path(self.temp_dir.name) / "rooms.db"
-        bluehub.rate_buckets.clear()
-        self.client = TestClient(bluehub.app)
-        self.client.__enter__()
+        self.engine = create_engine(
+            f"sqlite:///{Path(self.temp_dir.name) / 'test.db'}",
+            connect_args={"check_same_thread": False},
+        )
+        Base.metadata.create_all(self.engine)
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql(
+                """CREATE TRIGGER room_member_capacity_insert BEFORE INSERT ON room_members WHEN
+                (SELECT COUNT(*) FROM room_members WHERE room_id=NEW.room_id AND revoked_at IS NULL)>=2
+                BEGIN SELECT RAISE(ABORT,'room capacity reached'); END"""
+            )
+            conn.exec_driver_sql(
+                """CREATE TRIGGER room_member_capacity_update BEFORE UPDATE OF revoked_at,room_id ON room_members WHEN
+                NEW.revoked_at IS NULL AND OLD.revoked_at IS NOT NULL AND
+                (SELECT COUNT(*) FROM room_members WHERE room_id=NEW.room_id AND revoked_at IS NULL)>=2
+                BEGIN SELECT RAISE(ABORT,'room capacity reached'); END"""
+            )
+        database.SessionLocal.configure(bind=self.engine)
+        bluehub.SessionLocal.configure(bind=self.engine)
+        bluehub.connections.clear()
+        bluehub.active_calls.clear()
+        bluehub.video_pending.clear()
+        bluehub.video_accepted.clear()
+        bluehub.connection_loops.clear()
+        reset_for_tests()
+        self.a, self.b, self.c = (TestClient(bluehub.app) for _ in range(3))
+        self.ws_client = TestClient(bluehub.app)
 
     def tearDown(self):
-        self.client.__exit__(None, None, None)
+        self.a.close()
+        self.b.close()
+        self.c.close()
+        self.ws_client.close()
+        self.engine.dispose()
         self.temp_dir.cleanup()
 
-    def create_room(self):
-        response = self.client.post("/api/rooms")
-        self.assertEqual(response.status_code, 201)
-        return response.json()
+    def register(self, client, username):
+        r = client.post(
+            "/api/auth/register",
+            json={
+                "username": username,
+                "pin": "482916",
+                "device_name": f"{username} phone",
+            },
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        return r.json()
 
-    @contextmanager
-    def connect(self, room, token):
-        with self.client.websocket_connect(f"/ws/{room}") as socket:
-            socket.send_json({"type": "auth", "token": token})
-            yield socket
+    def headers(self, client):
+        return {"X-CSRF-Token": client.cookies.get("bluehub_csrf", "")}
 
-    def test_room_creation_returns_strong_invitation(self):
-        room = self.create_room()
-        self.assertRegex(room["room_id"], r"^[A-Z2-9]{10}$")
-        self.assertGreaterEqual(len(room["token"]), 40)
-        self.assertIn("expires_at", room)
-        with bluehub.db_session() as connection:
-            saved = connection.execute("SELECT token_hash FROM rooms WHERE room_id = ?", (room["room_id"],)).fetchone()
-        self.assertNotEqual(saved["token_hash"], room["token"])
+    def create_room(self, client, name="Kitchen"):
+        r = client.post(
+            "/api/rooms", json={"room_name": name}, headers=self.headers(client)
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        return r.json()["room"]
 
-    def test_room_authentication_rejects_invalid_token(self):
-        room = self.create_room()
+    def authorize_second_member(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        room = self.create_room(self.a)
+        invitation = self.a.post(
+            f"/api/rooms/{room['id']}/invitations", headers=self.headers(self.a)
+        ).json()
+        token = invitation["url"].split("#invite=", 1)[1]
+        self.assertEqual(
+            self.b.post("/api/invitations/preview", json={"token": token}).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.b.post(
+                "/api/invitations/request",
+                json={"token": token},
+                headers=self.headers(self.b),
+            ).status_code,
+            200,
+        )
+        pending = self.a.get("/api/invitations/pending").json()["invitations"]
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(
+            self.a.post(
+                f"/api/invitations/{pending[0]['id']}/approve",
+                headers=self.headers(self.a),
+            ).status_code,
+            200,
+        )
+        return room
+
+    def connect_as(self, client, room_id):
+        cookie = client.cookies.get("bluehub_session", "")
+        return self.ws_client.websocket_connect(
+            f"/ws/{room_id}", headers={"cookie": f"bluehub_session={cookie}"}
+        )
+
+    def test_register_hashes_pin_and_rejects_duplicate_username(self):
+        self.register(self.a, "alice")
+        with database.SessionLocal() as db:
+            user = db.scalar(select(User).where(User.username == "alice"))
+            self.assertNotEqual(user.pin_hash, "482916")
+            self.assertTrue(verify_pin(user.pin_hash, "482916"))
+            self.assertFalse(verify_pin(user.pin_hash, "482915"))
+        self.assertEqual(
+            self.b.post(
+                "/api/auth/register", json={"username": "ALICE", "pin": "482916"}
+            ).status_code,
+            409,
+        )
+
+    def test_login_generic_failure_and_new_device_registration(self):
+        first = self.register(self.a, "alice")
+        self.a.post("/api/auth/logout", headers=self.headers(self.a))
+        self.assertEqual(
+            self.a.post(
+                "/api/auth/login", json={"username": "alice", "pin": "000000"}
+            ).status_code,
+            401,
+        )
+        logged = self.a.post(
+            "/api/auth/login",
+            json={
+                "username": "alice",
+                "pin": "482916",
+                "device_credential": first["device_credential"],
+            },
+        )
+        self.assertEqual(logged.status_code, 200, logged.text)
+        self.assertEqual(self.a.get("/api/me").status_code, 200)
+        new = self.b.post(
+            "/api/auth/login",
+            json={"username": "alice", "pin": "482916", "device_name": "New phone"},
+        )
+        self.assertEqual(new.status_code, 200)
+        self.assertTrue(new.json().get("device_credential"))
+
+    def test_csrf_and_session_expiration(self):
+        self.register(self.a, "alice")
+        self.assertEqual(
+            self.a.post("/api/rooms", json={"room_name": "A"}).status_code, 403
+        )
+        with database.SessionLocal() as db:
+            session = db.scalar(select(Session))
+            session.expires_at = utcnow() - timedelta(seconds=10)
+            db.commit()
+        self.assertEqual(self.a.get("/api/me").status_code, 401)
+
+    def test_room_persists_across_logout_and_login(self):
+        self.register(self.a, "alice")
+        room = self.create_room(self.a)
+        self.a.post("/api/auth/logout", headers=self.headers(self.a))
+        self.assertEqual(
+            self.a.post(
+                "/api/auth/login", json={"username": "alice", "pin": "482916"}
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.a.get("/api/rooms").json()["rooms"][0]["id"], room["id"])
+
+    def test_invitation_is_approved_by_owner_and_single_use(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        self.register(self.c, "carol")
+        room = self.create_room(self.a)
+        invitation = self.a.post(
+            f"/api/rooms/{room['id']}/invitations", headers=self.headers(self.a)
+        ).json()
+        token = invitation["url"].split("#invite=", 1)[1]
+        self.assertEqual(
+            self.b.post(
+                "/api/invitations/request",
+                json={"token": token},
+                headers=self.headers(self.b),
+            ).status_code,
+            200,
+        )
+        pending_id = self.a.get("/api/invitations/pending").json()["invitations"][0][
+            "id"
+        ]
+        self.assertEqual(
+            self.c.post(
+                f"/api/invitations/{pending_id}/approve", headers=self.headers(self.c)
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.a.post(
+                f"/api/invitations/{pending_id}/approve", headers=self.headers(self.a)
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.b.post(
+                "/api/invitations/request",
+                json={"token": token},
+                headers=self.headers(self.b),
+            ).status_code,
+            404,
+        )
+        self.assertEqual(len(self.b.get("/api/rooms").json()["rooms"]), 1)
+
+    def test_database_trigger_rejects_third_active_member(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        self.register(self.c, "carol")
+        room = self.create_room(self.a)
+        with database.SessionLocal() as db:
+            db.add(RoomMember(room_id=room["id"], user_id=2, role="member"))
+            db.commit()
+            with self.assertRaises(IntegrityError):
+                db.add(RoomMember(room_id=room["id"], user_id=3, role="member"))
+                db.commit()
+            db.rollback()
+            self.assertEqual(
+                db.query(RoomMember).filter_by(room_id=room["id"]).count(), 2
+            )
+
+    def test_authenticated_websocket_signalling_and_call_log(self):
+        room = self.authorize_second_member()
+        with self.connect_as(self.a, room["id"]) as owner:
+            self.assertEqual(owner.receive_json(), {"type": "peer_waiting"})
+            with self.connect_as(self.b, room["id"]) as member:
+                self.assertEqual(
+                    owner.receive_json(), {"type": "peer_joined", "should_call": False}
+                )
+                self.assertEqual(
+                    member.receive_json(), {"type": "peer_joined", "should_call": True}
+                )
+                member.send_json({"type": "call_start"})
+                self.assertEqual(owner.receive_json(), {"type": "call_started"})
+                offer = {
+                    "type": "offer",
+                    "offer": {
+                        "type": "offer",
+                        "sdp": "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+                    },
+                }
+                member.send_json(offer)
+                self.assertEqual(owner.receive_json(), offer)
+                member.send_json({"type": "call_end"})
+                self.assertEqual(owner.receive_json(), {"type": "call_ended"})
+        with database.SessionLocal() as db:
+            call = db.scalar(select(Call).where(Call.room_id == room["id"]))
+            self.assertEqual(call.call_status, "ended")
+
+    def test_unauthorized_websocket_and_bad_message(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        room = self.create_room(self.a)
         with self.assertRaises(Exception):
-            with self.client.websocket_connect(f"/ws/{room['room_id']}") as socket:
-                socket.send_json({"type": "auth", "token": "not-a-valid-token"})
-                socket.receive_json()
+            with self.connect_as(self.b, room["id"]) as ws:
+                ws.receive_json()
+        with self.connect_as(self.a, room["id"]) as ws:
+            self.assertEqual(ws.receive_json()["type"], "peer_waiting")
+            ws.send_json({"type": "hello"})
+            with self.assertRaises(Exception):
+                ws.receive_json()
 
-    def test_expired_room_is_rejected_and_cleaned(self):
-        room = self.create_room()
-        with bluehub.db_session() as connection:
-            connection.execute("UPDATE rooms SET expires_at = 1 WHERE room_id = ?", (room["room_id"],))
-        with self.assertRaises(Exception):
-            with self.client.websocket_connect(f"/ws/{room['room_id']}") as socket:
-                socket.send_json({"type": "auth", "token": room["token"]})
-                socket.receive_json()
-        with bluehub.db_session() as connection:
-            self.assertIsNone(connection.execute("SELECT room_id FROM rooms WHERE room_id = ?", (room["room_id"],)).fetchone())
-
-    def test_room_allows_two_and_rejects_third_connection(self):
-        room = self.create_room()
-        with self.connect(room["room_id"], room["token"]) as first:
-            with self.connect(room["room_id"], room["token"]) as second:
-                self.assertEqual(first.receive_json(), {"type": "peer_joined", "should_call": True})
-                self.assertEqual(second.receive_json(), {"type": "peer_joined", "should_call": False})
-                with self.assertRaises(Exception):
-                    with self.client.websocket_connect(f"/ws/{room['room_id']}") as third:
-                        third.send_json({"type": "auth", "token": room["token"]})
-                        third.receive_json()
-
-    def test_signalling_is_relayed_and_invalid_message_disconnects(self):
-        room = self.create_room()
-        offer = {"type": "offer", "offer": {"type": "offer", "sdp": "v=0\r\na=fingerprint:sha-256 " + ":".join(["AA"] * 32)}}
-        with self.connect(room["room_id"], room["token"]) as first:
-            with self.connect(room["room_id"], room["token"]) as second:
+    def test_video_requires_explicit_request_acceptance(self):
+        room = self.authorize_second_member()
+        with self.connect_as(self.a, room["id"]) as first:
+            first.receive_json()
+            with self.connect_as(self.b, room["id"]) as second:
                 first.receive_json()
                 second.receive_json()
-                first.send_json(offer)
-                self.assertEqual(second.receive_json(), offer)
-                first.send_json({"type": "hello"})
-                with self.assertRaises(Exception):
-                    first.receive_json()
+                second.send_json({"type": "video_request"})
+                self.assertEqual(first.receive_json(), {"type": "video_request"})
+                first.send_json({"type": "video_response", "accepted": False})
+                self.assertEqual(
+                    second.receive_json(), {"type": "video_response", "accepted": False}
+                )
 
-    def test_disconnect_removes_participant_and_empty_room(self):
-        room = self.create_room()
-        first_context = self.connect(room["room_id"], room["token"])
-        second_context = self.connect(room["room_id"], room["token"])
-        first = first_context.__enter__()
-        second = second_context.__enter__()
-        first.receive_json()
-        second.receive_json()
-        second_context.__exit__(None, None, None)
-        self.assertEqual(first.receive_json(), {"type": "peer_left"})
-        first_context.__exit__(None, None, None)
-        with bluehub.db_session() as connection:
-            self.assertIsNone(connection.execute("SELECT room_id FROM rooms WHERE room_id = ?", (room["room_id"],)).fetchone())
-
-    def test_creation_rate_limit_and_security_headers(self):
-        response = self.client.post("/api/rooms")
-        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
-        for _ in range(4):
-            self.client.post("/api/rooms")
-        self.assertEqual(self.client.post("/api/rooms").status_code, 429)
-
-    def test_fingerprint_code_is_order_independent_and_rejects_missing_sdp(self):
-        left = "v=0\r\na=fingerprint:sha-256 " + ":".join(["AA"] * 32)
-        right = "v=0\r\na=fingerprint:sha-256 " + ":".join(["BB"] * 32)
-        self.assertEqual(verification_code(left, right), verification_code(right, left))
-        self.assertRegex(verification_code(left, right), r"^(?:[0-9A-F]{4}-){7}[0-9A-F]{4}$")
-        with self.assertRaises(ValueError):
-            verification_code("", right)
+    def test_simultaneous_video_requests_count_as_mutual_consent(self):
+        room = self.authorize_second_member()
+        with self.connect_as(self.a, room["id"]) as first:
+            first.receive_json()
+            with self.connect_as(self.b, room["id"]) as second:
+                first.receive_json()
+                second.receive_json()
+                first.send_json({"type": "video_request"})
+                self.assertEqual(second.receive_json(), {"type": "video_request"})
+                second.send_json({"type": "video_request"})
+                accepted = {"type": "video_response", "accepted": True}
+                self.assertEqual(first.receive_json(), accepted)
+                self.assertEqual(second.receive_json(), accepted)
 
 
 if __name__ == "__main__":
