@@ -22,3 +22,7 @@ The app uses FastAPI, SQLAlchemy, Alembic, and SQLite. Keep one Uvicorn worker b
 ## Room ID access
 
 From the signed-in dashboard, enter the room's 10-character ID under **Join by room ID** and request access. The owner approves from **Requests to join**. The room ID alone grants no access. For setup commands and environment variables, use the project [README](../README.md).
+
+## Local data and recording status
+
+BlueHub appends privacy-limited account/security audit events to `clint_data/audit.jsonl`. Authentication secrets are not written. `clint_data/` is ignored by Git along with common local secrets, logs, database backups, and call media extensions. Call recording is not currently implemented; media remains browser-to-browser and is not saved by the server.

@@ -96,6 +96,17 @@ class VideoCameraOffMessage(BaseModel):
     type: Literal["video_camera_off"]
 
 
+class RecordingRequestMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["recording_request"]
+
+
+class RecordingResponseMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["recording_response"]
+    accepted: bool
+
+
 SignalMessage = Annotated[
     OfferMessage
     | AnswerMessage
@@ -104,7 +115,9 @@ SignalMessage = Annotated[
     | CallEndMessage
     | VideoRequestMessage
     | VideoResponseMessage
-    | VideoCameraOffMessage,
+    | VideoCameraOffMessage
+    | RecordingRequestMessage
+    | RecordingResponseMessage,
     Field(discriminator="type"),
 ]
 signal_adapter = TypeAdapter(SignalMessage)

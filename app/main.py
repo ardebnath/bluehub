@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import secrets
 from datetime import timedelta
@@ -52,6 +53,7 @@ from .schemas import Credentials, InviteToken, RoomCreate, signal_adapter
 from .security import hash_pin, new_token, random_room_id, token_hash, verify_pin
 
 app = FastAPI(title="BlueHub V2", version="2.0.0", docs_url=None, redoc_url=None)
+logger = logging.getLogger("bluehub.audit")
 connections: dict[str, dict[int, WebSocket]] = {}
 connection_loops: dict[str, dict[int, Any]] = {}
 video_pending: dict[str, int] = {}
@@ -119,6 +121,20 @@ def audit(
             metadata_json=json.dumps(metadata or {}, separators=(",", ":")),
         )
     )
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with (settings.data_dir / "audit.jsonl").open("a", encoding="utf-8") as log_file:
+        log_file.write(
+            json.dumps(
+                {
+                    "timestamp": utcnow().isoformat(),
+                    "user_id": user_id,
+                    "event": event_type,
+                    "details": metadata or {},
+                },
+                separators=(",", ":"),
+            )
+            + "\n"
+        )
 
 
 def get_member(db: DBSession, room_id: str, user_id: int) -> RoomMember | None:

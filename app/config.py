@@ -15,6 +15,7 @@ def _csv(name: str, default: str = "") -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Settings:
+    data_dir: Path = Path(os.getenv("BLUEHUB_DATA_DIR", str(BASE_DIR / "clint_data")))
     database_url: str = os.getenv(
         "BLUEHUB_DATABASE_URL", f"sqlite:///{(BASE_DIR / 'rooms.db').as_posix()}"
     )

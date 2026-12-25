@@ -10,3 +10,26 @@ __pycache__/
 ._pycache_/
 readme_for_deb.txt
 rooms-before-v2.db
+# Local credentials, logs, database copies, and private call media.
+clint_data/
+client_data/
+recordings/
+logs/
+.env.*
+!.env.example
+*.log
+*.jsonl
+*.db-*
+*.sqlite*
+*.bak
+*.backup
+*.webm
+*.mp4
+*.m4a
+*.wav
+*.mp3
+*.ogg
+*.pem
+*.key
+*.p12
+*.pfx

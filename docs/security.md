@@ -191,3 +191,7 @@ Security claims must reflect tested and verified implementation.
 ## BlueHub V2 implementation update
 
 PINs use Argon2id hashes. Browser sessions use HttpOnly, SameSite cookies with CSRF checks for state-changing HTTP requests. Device credentials are revocable and stored by the browser in local storage, which is not hardware-backed. Room IDs do not grant access. Both invitation-based requests and room-ID requests require owner approval; WebSocket signalling checks the authorized membership. Room capacity is two active members, enforced by SQLite triggers. Rate limits are process-local. HTTPS/WSS and temporary TURN credentials are required for public phone testing. The manual DTLS fingerprint code is a comparison aid, not permanent identity proof.
+
+## Client data folder
+
+`clint_data/` is a private local data directory and is excluded from Git. The app writes a JSON Lines audit log there. It does not currently create voice or video recordings; browser media is not uploaded to the server.

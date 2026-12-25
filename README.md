@@ -144,3 +144,9 @@ Use Raspberry Pi OS Lite 64-bit, Python 3.11+, a virtual environment, and reliab
 - Calls use standard WebRTC DTLS-SRTP media encryption. Fingerprint comparison requires a separate trusted channel and does not identify a person by itself.
 - Video consent gates video SDP relay. Users can turn their local camera off after enabling video.
 - Public deployment, independent security review, backup automation, and real Android device testing remain operational tasks.
+
+## Local logs and recordings
+
+The server writes privacy-limited account and security audit events to `clint_data/audit.jsonl`. PINs, passwords, session cookies, invite tokens, and device credentials are excluded. The `clint_data/` directory and common logs, database backups, private keys, and media files are ignored by Git.
+
+BlueHub does not currently record calls. Voice and video travel directly between browsers, so there are no server-side voice or video recording files. Recording needs a separate explicit-consent and storage implementation before it can be enabled.
