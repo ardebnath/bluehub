@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#08111f" />
+    <title>BlueHub Admin</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/admin.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/">BlueHub</a>
+        <a class="text-button" href="http://127.0.0.1:8000/">Back to rooms</a>
+      </header>
+      <section class="hero">
+        <div class="eyebrow">ADMINISTRATOR VIEW</div>
+        <h1>Service <span>overview.</span></h1>
+        <p class="intro">Read-only account, traffic, database, and error summaries.</p>
+      </section>
+      <p id="adminStatus" class="global-status" role="status">Loading admin data...</p>
+      <section id="adminContent" hidden>
+        <div id="adminCounts" class="room-list"></div>
+        <section class="card admin-section"><h2>Accounts</h2><div id="accountsList" class="room-list"></div></section>
+        <section class="card admin-section"><h2>Request traffic</h2><div id="trafficList" class="room-list"></div></section>
+        <section class="card admin-section"><h2>Recent account and security events</h2><div id="eventList" class="room-list"></div></section>
+        <section class="card admin-section"><h2>Recent server errors</h2><div id="errorList" class="room-list"></div></section>
+      </section>
+      <footer><span>BlueHub Admin</span><span>Read-only · PINs and credentials are never shown</span></footer>
+    </main>
+  </body>
+</html>

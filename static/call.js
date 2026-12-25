@@ -133,6 +133,10 @@ async function loadRooms() {
       actions.append(
         button("Invite", "button button-secondary", () => inviteMember(r)),
       );
+    if (r.owner && r.members.length < 2)
+      actions.append(
+        button("Create one-time code", "button button-secondary", () => createRoomCode(r)),
+      );
     if (r.owner)
       for (const m of r.members.filter((x) => x.role !== "owner"))
         actions.append(
@@ -151,8 +155,38 @@ async function loadRooms() {
       actions.append(
         button("Delete", "button button-danger", () => deleteRoom(r)),
       );
-    card.append(info, actions);
+    const codeOutput = document.createElement("p");
+    codeOutput.id = `join-code-${r.id}`;
+    codeOutput.className = "microcopy room-code-output";
+    codeOutput.hidden = true;
+    card.append(info, actions, codeOutput);
     list.append(card);
+  }
+}
+async function createRoomCode(room) {
+  try {
+    const result = await api(`/api/rooms/${room.id}/join-codes`, { method: "POST" });
+    const output = document.getElementById(`join-code-${room.id}`);
+    output.textContent = `Code: ${result.code} | expires in 10 minutes | one use`;
+    output.hidden = false;
+    await navigator.clipboard.writeText(result.code).catch(() => {});
+    globalStatus("One-time room code created and copied.");
+  } catch (error) {
+    globalStatus(error.message);
+  }
+}
+async function joinWithCode(event) {
+  event.preventDefault();
+  try {
+    const result = await api("/api/rooms/join-by-code", {
+      method: "POST",
+      body: JSON.stringify({ code: $("joinCode").value }),
+    });
+    $("joinCode").value = "";
+    await loadDashboard(state.user);
+    globalStatus(`Joined ${result.room.name}.`);
+  } catch (error) {
+    globalStatus(error.message);
   }
 }
 async function loadPending() {
@@ -657,6 +691,7 @@ $("registerTab").onclick = () => setMode("register");
 $("authForm").onsubmit = authenticate;
 $("createRoomBtn").onclick = createRoom;
 $("joinRoomForm").onsubmit = requestRoomById;
+$("joinCodeForm").onsubmit = joinWithCode;
 $("refreshBtn").onclick = () =>
   loadDashboard(state.user).catch((e) => globalStatus(e.message));
 $("requestInviteBtn").onclick = requestInvite;

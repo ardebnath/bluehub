@@ -13,6 +13,7 @@ rooms-before-v2.db
 # Local credentials, logs, database copies, and private call media.
 clint_data/
 client_data/
+rooms.db
 recordings/
 logs/
 .env.*

@@ -7,6 +7,26 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def load_local_environment() -> None:
+    """Read simple KEY=VALUE settings without requiring another package."""
+    env_file = BASE_DIR / ".env"
+    if not env_file.exists():
+        return
+    for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name, value = name.strip(), value.strip().strip("\"'")
+        if name:
+            os.environ.setdefault(name, value)
+
+
+load_local_environment()
+
+DEFAULT_DATA_DIR = Path(os.getenv("BLUEHUB_DATA_DIR", str(BASE_DIR / "clint_data")))
+
+
 def _csv(name: str, default: str = "") -> tuple[str, ...]:
     return tuple(
         item.strip() for item in os.getenv(name, default).split(",") if item.strip()
@@ -15,9 +35,10 @@ def _csv(name: str, default: str = "") -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Settings:
-    data_dir: Path = Path(os.getenv("BLUEHUB_DATA_DIR", str(BASE_DIR / "clint_data")))
+    data_dir: Path = DEFAULT_DATA_DIR
+    admin_username: str = os.getenv("BLUEHUB_ADMIN_USERNAME", "").strip().casefold()
     database_url: str = os.getenv(
-        "BLUEHUB_DATABASE_URL", f"sqlite:///{(BASE_DIR / 'rooms.db').as_posix()}"
+        "BLUEHUB_DATABASE_URL", f"sqlite:///{(DEFAULT_DATA_DIR / 'rooms.db').as_posix()}"
     )
     session_seconds: int = int(os.getenv("BLUEHUB_SESSION_SECONDS", "2592000"))
     invitation_seconds: int = int(os.getenv("BLUEHUB_INVITATION_SECONDS", "604800"))

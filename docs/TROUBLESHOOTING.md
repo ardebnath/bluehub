@@ -29,6 +29,15 @@ Start the application using the command configured for your project.
 
 Check the terminal for the actual error message.
 
+For BlueHub, keep one room server on port `8000` and one admin server on port `8001`. If you see `[WinError 10048]`, that port already has a listener; do not launch a second copy. Check the listeners in PowerShell:
+
+```powershell
+netstat -ano | findstr ":8000"
+netstat -ano | findstr ":8001"
+```
+
+If `http://127.0.0.1:8000/` or `http://127.0.0.1:8001/` already opens, that server is running. To restart it, stop the existing Uvicorn process with Ctrl+C in its terminal, then run its startup command once.
+
 ## 2. Website Does Not Open
 
 **Possible causes:**
@@ -198,3 +207,7 @@ Test the affected feature after every fix and document the solution if it may ha
 Sign in, enter the 10-character ID under **Join by room ID**, and select **Request access**. The room owner must approve the request under **Requests to join**. Refresh the dashboard after approval. If the server says the room is unavailable, check the ID and whether the room already has two active members. A room ID alone does not open the room.
 
 For call issues, confirm both users opened the same room, allow microphone access, use HTTPS on phones, inspect browser console/WebSocket errors, and configure TURN when direct ICE connectivity fails. Keep one Uvicorn worker.
+
+## One-time room PIN
+
+The owner generates the code from the room card and shares it privately. The other signed-in user enters it in the dashboard. It expires after ten minutes and works once. If it fails, the owner should generate a new code. The room ID request option remains available and requires approval.

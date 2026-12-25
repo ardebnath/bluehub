@@ -195,6 +195,33 @@ class BlueHubTests(unittest.TestCase):
         self.assertEqual(approved.status_code, 200, approved.text)
         self.assertEqual(self.b.get("/api/rooms").json()["rooms"][0]["id"], room["id"])
 
+    def test_one_time_five_digit_code_joins_once(self):
+        self.register(self.a, "alice")
+        self.register(self.b, "bobby")
+        self.register(self.c, "carol")
+        room = self.create_room(self.a)
+        issued = self.a.post(
+            f"/api/rooms/{room['id']}/join-codes", headers=self.headers(self.a)
+        )
+        self.assertEqual(issued.status_code, 201, issued.text)
+        code = issued.json()["code"]
+        self.assertRegex(code, r"^[0-9]{5}$")
+        joined = self.b.post(
+            "/api/rooms/join-by-code",
+            json={"code": code},
+            headers=self.headers(self.b),
+        )
+        self.assertEqual(joined.status_code, 200, joined.text)
+        self.assertEqual(joined.json()["room"]["id"], room["id"])
+        self.assertEqual(
+            self.c.post(
+                "/api/rooms/join-by-code",
+                json={"code": code},
+                headers=self.headers(self.c),
+            ).status_code,
+            404,
+        )
+
     def test_invitation_is_approved_by_owner_and_single_use(self):
         self.register(self.a, "alice")
         self.register(self.b, "bobby")

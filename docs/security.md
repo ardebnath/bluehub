@@ -195,3 +195,7 @@ PINs use Argon2id hashes. Browser sessions use HttpOnly, SameSite cookies with C
 ## Client data folder
 
 `clint_data/` is a private local data directory and is excluded from Git. The app writes a JSON Lines audit log there. It does not currently create voice or video recordings; browser media is not uploaded to the server.
+
+## Admin and room access PINs
+
+Configure `BLUEHUB_ADMIN_USERNAME` to enable the admin account/event panel. The panel only returns usernames and event timestamps. Account PINs are Argon2 hashes and are never returned. One-time room codes contain five digits, expire after ten minutes, are hashed in SQLite, and grant one membership once. Keep the Uvicorn host private or behind HTTPS because the code space is intentionally small and attempt limits apply.

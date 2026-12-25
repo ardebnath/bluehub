@@ -39,10 +39,16 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Back up the existing database before the first migration:
+Keep the existing database under the private data directory and back it up before migration. This also imports an older project-root `rooms.db` if present:
 
 ```powershell
-Copy-Item .\rooms.db .\rooms-before-v2.db
+New-Item -ItemType Directory -Force .\clint_data | Out-Null
+if ((Test-Path .\rooms.db) -and -not (Test-Path .\clint_data\rooms.db)) {
+  Copy-Item .\rooms.db .\clint_data\rooms.db
+}
+if (Test-Path .\clint_data\rooms.db) {
+  Copy-Item .\clint_data\rooms.db .\clint_data\rooms-before-v2.db
+}
 ```
 
 Apply the database migration:
@@ -65,11 +71,13 @@ Keep one Uvicorn worker. Active WebSocket connections are held in process memory
 
 ## Environment settings
 
-Settings are read from process environment variables when the server starts:
+Settings are read from the project root `.env` file and process environment when each server starts. Process environment values take precedence.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `BLUEHUB_DATABASE_URL` | SQLite at `rooms.db` | SQLAlchemy database URL |
+| `BLUEHUB_DATA_DIR` | `clint_data/` | Local account data, audit logs, and default database directory |
+| `BLUEHUB_DATABASE_URL` | SQLite at `clint_data/rooms.db` | SQLAlchemy database URL |
+| `BLUEHUB_ADMIN_USERNAME` | unset | Existing BlueHub username allowed to use the separate admin site |
 | `BLUEHUB_SESSION_SECONDS` | `2592000` | Session lifetime in seconds |
 | `BLUEHUB_INVITATION_SECONDS` | `604800` | Invitation lifetime in seconds |
 | `BLUEHUB_COOKIE_SECURE` | `false` | Set to `true` when using HTTPS |
@@ -150,3 +158,33 @@ Use Raspberry Pi OS Lite 64-bit, Python 3.11+, a virtual environment, and reliab
 The server writes privacy-limited account and security audit events to `clint_data/audit.jsonl`. PINs, passwords, session cookies, invite tokens, and device credentials are excluded. The `clint_data/` directory and common logs, database backups, private keys, and media files are ignored by Git.
 
 BlueHub does not currently record calls. Voice and video travel directly between browsers, so there are no server-side voice or video recording files. Recording needs a separate explicit-consent and storage implementation before it can be enabled.
+
+## Admin site and one-time room code
+
+The room app and the read-only admin site use separate ports. Set the administrator to an existing BlueHub username in the project root `.env` file:
+
+```dotenv
+BLUEHUB_ADMIN_USERNAME=ard
+```
+
+The username must already have a BlueHub account. PINs are stored as Argon2id hashes and cannot be viewed or recovered from the admin site. If the configured username is not registered, register that username through the normal BlueHub sign-up page first.
+
+Start the room server in the first PowerShell window:
+
+```powershell
+Set-Location D:\bluehub
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app:app --host 127.0.0.1 --port 8000 --workers 1 --ws-max-size 131072
+```
+
+Start the admin server in a second PowerShell window:
+
+```powershell
+Set-Location D:\bluehub
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.admin_server:admin_app --host 127.0.0.1 --port 8001 --workers 1
+```
+
+Sign in at `http://127.0.0.1:8000`, then open `http://127.0.0.1:8001/`. Use the same host name for both URLs; cookies are scoped to the host, so do not sign in using `localhost` and then open the admin page using `127.0.0.1` (or the reverse). Restart both servers after changing `.env`. The admin site shows account names and event times, aggregate traffic, database counts, and recent errors. It does not expose credentials or PINs.
+
+Room owners can create a one-time five-digit code from a room card. Share it with the other signed-in user, who enters it in **Join with one-time 5-digit code**. Codes expire after ten minutes and can be used once. Joining by room ID remains available and requires owner approval.

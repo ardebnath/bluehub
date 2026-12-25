@@ -100,6 +100,10 @@
             Request access
           </button>
         </form>
+        <form id="joinCodeForm" class="create-row join-room-row">
+          <label>Join with one-time 5-digit code<input id="joinCode" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="one-time-code" placeholder="00000-99999" required /></label>
+          <button class="button button-secondary" type="submit">Join room</button>
+        </form>
         <section>
           <div class="section-head small">
             <h3>Your rooms</h3>

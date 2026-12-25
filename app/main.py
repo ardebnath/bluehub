@@ -20,7 +20,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
@@ -42,6 +42,7 @@ from .models import (
     Device,
     Invitation,
     Room,
+    RoomJoinCode,
     RoomJoinRequest,
     RoomMember,
     Session,
@@ -80,7 +81,33 @@ async def security_headers(request: Request, call_next):
         request.headers.get("origin"), request.url.scheme, request.headers.get("host")
     ):
         return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as error:
+        safe_error = {
+            "timestamp": utcnow().isoformat(),
+            "method": request.method,
+            "path": request.url.path,
+            "error": type(error).__name__,
+        }
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        with (settings.data_dir / "errors.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(safe_error, separators=(",", ":")) + "\n")
+        raise
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with (settings.data_dir / "traffic.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "time": utcnow().isoformat(),
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                },
+                separators=(",", ":"),
+            )
+            + "\n"
+        )
     response.headers.update(
         {
             "X-Content-Type-Options": "nosniff",
@@ -428,6 +455,82 @@ async def delete_room(
     db.delete(room)
     db.commit()
     return {"ok": True}
+
+
+@app.post("/api/rooms/{room_id}/join-codes", status_code=201)
+def create_one_time_join_code(
+    room_id: str,
+    auth=Depends(csrf_protected),
+    db: DBSession = Depends(get_db),
+):
+    user, _device, _session = auth
+    room = get_owned_room(db, room_id, user.id)
+    if member_count(db, room_id) >= 2:
+        raise HTTPException(409, "This room already has two active members")
+    now = utcnow()
+    db.execute(
+        delete(RoomJoinCode).where(
+            (RoomJoinCode.used_at.is_not(None)) | (RoomJoinCode.expires_at <= now)
+        )
+    )
+    db.commit()
+    for _attempt in range(10):
+        code = f"{secrets.randbelow(100000):05d}"
+        db.add(
+            RoomJoinCode(
+                room_id=room.id,
+                code_hash=token_hash(code),
+                created_by=user.id,
+                expires_at=now + timedelta(minutes=10),
+            )
+        )
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            continue
+        audit(db, user.id, "one_time_room_code_created", {"room_id": room.id})
+        db.commit()
+        return {"code": code, "expires_in_seconds": 600}
+    raise HTTPException(503, "Could not create a unique room code. Try again.")
+
+
+@app.post("/api/rooms/join-by-code")
+async def join_room_by_one_time_code(
+    payload: dict[str, str],
+    request: Request,
+    auth=Depends(csrf_protected),
+    db: DBSession = Depends(get_db),
+):
+    user, _device, _session = auth
+    code = payload.get("code", "")
+    if not re.fullmatch(r"[0-9]{5}", code):
+        raise HTTPException(404, "Code unavailable")
+    if not await allow((str(user.id), "room_code_attempt"), 5, 600):
+        raise HTTPException(429, "Too many code attempts. Try again later.")
+    join_code = db.scalar(
+        select(RoomJoinCode).where(
+            RoomJoinCode.code_hash == token_hash(code),
+            RoomJoinCode.used_at.is_(None),
+            RoomJoinCode.expires_at > utcnow(),
+        )
+    )
+    if not join_code:
+        raise HTTPException(404, "Code unavailable")
+    if get_member(db, join_code.room_id, user.id):
+        raise HTTPException(409, "You already have access to this room")
+    if member_count(db, join_code.room_id) >= 2:
+        raise HTTPException(409, "This room already has two active members")
+    join_code.used_at = utcnow()
+    db.add(RoomMember(room_id=join_code.room_id, user_id=user.id, role="member"))
+    audit(db, user.id, "room_joined_by_code", {"room_id": join_code.room_id})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This room already has two active members")
+    room = db.get(Room, join_code.room_id)
+    return {"room": {"id": room.id, "name": room.room_name}}
 
 
 @app.post("/api/rooms/{room_id}/invitations", status_code=201)

@@ -1,9 +1,22 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from sqlalchemy import create_engine, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
+
+
+if settings.database_url.startswith("sqlite"):
+    database_path = make_url(settings.database_url).database
+    if (
+        database_path
+        and database_path != ":memory:"
+        and not database_path.startswith("file:")
+    ):
+        Path(database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
 
 class Base(DeclarativeBase):

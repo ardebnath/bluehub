@@ -151,6 +151,25 @@ class RoomJoinRequest(Base):
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class RoomJoinCode(Base):
+    __tablename__ = "room_join_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Call(Base):
     __tablename__ = "calls"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
