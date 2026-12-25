@@ -36,7 +36,7 @@ async function loadAdmin() {
     const accounts = await accountsResponse.json().catch(() => ({}));
     if (!response.ok || !accountsResponse.ok) {
       if ([401, 404].includes(response.status) || [401, 404].includes(accountsResponse.status)) {
-        throw new Error("Admin access unavailable. Check BLUEHUB_ADMIN_USERNAME and restart both servers, then sign in with that account.");
+        throw new Error("Sign in to BlueHub, then reload this page.");
       }
       throw new Error(data.detail || accounts.detail || "Admin access required.");
     }

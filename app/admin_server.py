@@ -1,4 +1,4 @@
-"""Read-only BlueHub administrator site, intended for a separate port."""
+"""Admin routes served by the main BlueHub application."""
 
 from __future__ import annotations
 
@@ -6,9 +6,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
@@ -17,41 +16,30 @@ from .config import BASE_DIR, settings
 from .database import get_db
 from .models import AuditEvent, Call, Room, Session, User
 
-admin_app = FastAPI(title="BlueHub Admin", docs_url=None, redoc_url=None)
-admin_app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
-
-
-def require_admin(auth):
-    user, _device, _session = auth
-    if not settings.admin_username or user.username != settings.admin_username:
-        raise HTTPException(404, "Not found")
-    return user
+admin_router = APIRouter()
 
 
 def read_json_lines(path: Path, limit: int = 5000) -> list[dict]:
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]
-    result = []
-    for line in lines:
+    rows: list[dict] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]:
         try:
             value = json.loads(line)
             if isinstance(value, dict):
-                result.append(value)
+                rows.append(value)
         except json.JSONDecodeError:
             continue
-    return result
+    return rows
 
 
-@admin_app.get("/")
-@admin_app.get("/admin")
+@admin_router.get("/admin")
 def admin_home():
     return FileResponse(BASE_DIR / "static" / "admin.html")
 
 
-@admin_app.get("/api/admin/users")
+@admin_router.get("/api/admin/users")
 def admin_users(auth=Depends(current_auth), db: DBSession = Depends(get_db)):
-    require_admin(auth)
     users = db.scalars(select(User).order_by(User.created_at)).all()
     result = []
     for account in users:
@@ -76,9 +64,8 @@ def admin_users(auth=Depends(current_auth), db: DBSession = Depends(get_db)):
     return {"users": result, "note": "PINs and credentials are not available."}
 
 
-@admin_app.get("/api/admin/overview")
+@admin_router.get("/api/admin/overview")
 def admin_overview(auth=Depends(current_auth), db: DBSession = Depends(get_db)):
-    require_admin(auth)
     counts = {
         "users": db.scalar(select(func.count()).select_from(User)) or 0,
         "rooms": db.scalar(select(func.count()).select_from(Room)) or 0,

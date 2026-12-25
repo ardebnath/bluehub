@@ -8,7 +8,7 @@
       name="description"
       content="Private, persistent BlueHub rooms for two people."
     />
-    <title>BlueHub — Private communication</title>
+    <title>BlueHub 2.3 ? Private communication</title>
     <link rel="stylesheet" href="/static/style.css" />
     <script src="/static/call.js" defer></script>
   </head>
@@ -72,9 +72,10 @@
             <div class="eyebrow">YOUR BLUEHUB</div>
             <h2>Welcome, <span id="welcomeName"></span></h2>
           </div>
-          <button id="logoutBtn" class="button button-secondary">
-            Sign out
-          </button>
+          <div class="dashboard-actions">
+            <a class="text-button" href="/admin">Admin overview</a>
+            <button id="logoutBtn" class="button button-secondary">Sign out</button>
+          </div>
         </div>
         <div class="create-row">
           <label
@@ -200,7 +201,7 @@
       </section>
       <p id="globalStatus" class="global-status" role="status"></p>
       <footer>
-        <span>BLUEHUB V2</span
+        <span>BLUEHUB 2.3</span
         ><span>Voice first · Video by consent · No recordings</span>
       </footer>
     </main>

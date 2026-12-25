@@ -1,136 +1,55 @@
-# BlueHub — System Architecture
+# BlueHub 2.3 architecture
 
-## 1. Overview
+## Runtime overview
 
-BlueHub is a private voice communication platform designed to support real-time audio calls between users on mobile phones and computers.
-
-The system uses a Python backend for room management and signalling, a web-based frontend for the user interface, and WebRTC for real-time audio communication.
-
-The initial development environment is a Windows PC. Raspberry Pi hosting is a possible future deployment option.
-
-## 2. High-Level Architecture
+BlueHub uses one FastAPI application process. It serves the web UI, JSON APIs, WebSocket signalling, static assets, and the admin summary page. Run one Uvicorn worker because active WebSocket and call state is kept in memory.
 
 ```text
-             User A (Mobile / PC)
-                     |
-                 Browser
-                     |
-              HTTPS / WSS
-                     |
-              BlueHub Server
-                  (Python)
-                     |
-             WebSocket Signalling
-                     |
-              BlueHub Server
-                     |
-              WebSocket Signalling
-                     |
-                 Browser
-                     |
-             User B (Mobile / PC)
-
-       User A  <--- WebRTC Audio --->  User B
-                (when possible)
+Browser A ── HTTP / WebSocket ──┐
+                                ├── FastAPI app ── SQLite + local JSONL logs
+Browser B ── HTTP / WebSocket ──┘
+     └──────── WebRTC media (direct or TURN relay) ────────┘
 ```
 
-The backend coordinates the connection. WebRTC carries the audio between participants when a direct connection is possible. A TURN server may relay media when direct connectivity fails.
+The server authenticates users, checks room membership, and relays WebRTC negotiation messages. Browsers carry audio and video media using WebRTC. BlueHub does not record or store call media.
 
-## 3. Technology Stack
+## Main parts
 
-| Component | Technology |
-|---|---|
-| Backend | Python |
-| Web framework | FastAPI (if used in the current implementation) |
-| Frontend | HTML, CSS, JavaScript |
-| Signalling | WebSocket |
-| Voice communication | WebRTC |
-| Media encryption | DTLS-SRTP |
-| NAT traversal | STUN / TURN |
-| Public access during development | Cloudflare Tunnel |
-| Development environment | Windows PC |
-| Future hosting | Raspberry Pi |
+| Part | Location | Responsibility |
+| --- | --- | --- |
+| ASGI entry point | `app.py`, `app/main.py` | HTTP routes, WebSockets, middleware, call signalling |
+| Admin routes | `app/admin_server.py` | `/admin` UI route and signed-in read-only summaries |
+| Authentication | `app/auth.py`, `app/security.py` | PIN verification, browser sessions, CSRF, token hashes |
+| Persistence | `app/models.py`, `app/database.py` | SQLAlchemy models, SQLite engine, session access |
+| Configuration | `app/config.py` | `.env` and process environment settings |
+| Browser UI | `static/` | Sign-in, dashboard, room calls, admin page |
+| Schema history | `migrations/versions/` | Alembic revisions 0001 through 0003 |
+| Local data | `clint_data/` | SQLite database and JSON Lines logs; excluded from Git |
 
-## 4. Main Components
+## Authentication and room access
 
-### Backend
-Responsible for:
-- Starting the BlueHub server.
-- Managing communication rooms.
-- Handling WebSocket connections.
-- Exchanging WebRTC signalling messages.
-- Validating room and invitation requests.
+Registration stores an Argon2id hash of the user PIN. A successful sign-in creates an HttpOnly session cookie, a CSRF cookie, and a browser device credential. State-changing HTTP requests require CSRF validation. Users can revoke registered devices.
 
-### Frontend
-Responsible for:
-- Displaying the BlueHub interface.
-- Joining and leaving rooms.
-- Requesting microphone permission.
-- Managing call controls.
-- Displaying connection status.
+Rooms persist in SQLite and have an owner plus at most two active members. Access can be requested by an invitation or room ID and must be approved by the owner. A five-digit code can be created by the owner; it is stored as a hash, expires after ten minutes, and grants one membership once. Room IDs alone do not authorize access.
 
-### WebRTC
-Responsible for:
-- Establishing real-time audio connections.
-- Negotiating media sessions.
-- Handling network connectivity.
-- Encrypting media transport.
+## Call flow
 
-### Signalling Server
-Responsible for exchanging:
-- SDP offers.
-- SDP answers.
-- ICE candidates.
-- Room-related events.
+1. Two authorized members open the same room.
+2. The server authenticates each WebSocket and checks active membership.
+3. Browsers exchange WebRTC offer, answer, and ICE messages through the server.
+4. Browsers establish an encrypted media path directly when possible or through TURN when configured and needed.
+5. Audio is the initial mode. A participant’s video request must be accepted by the other participant before video negotiation is relayed.
 
-The signalling server does not normally carry the actual audio stream.
+Call rows store call type and start/end status. They do not contain media.
 
-## 5. Connection Flow
+## Admin page
 
-1. User A opens BlueHub.
-2. User A creates or joins a room.
-3. The server validates the request.
-4. User B joins the same room.
-5. The server exchanges signalling messages between both users.
-6. WebRTC negotiates the media connection.
-7. Users communicate through the audio connection.
-8. When a participant leaves, the connection and room state are updated.
+`/admin` is served by the same app on port 8000. Its data APIs require a valid BlueHub session; there is no separate admin username check. Any signed-in account can see account, event, traffic, database-count, and error summaries. PINs and device credentials are not returned. Keep the app private or apply an external access boundary if account users should not see these summaries.
 
-## 6. Network Architecture
+## Data and logs
 
-During development, Cloudflare Tunnel can expose the local development server to the internet.
+By default the database is `clint_data/rooms.db`. The app writes `audit.jsonl`, `traffic.jsonl`, and `errors.jsonl` beside it. Database rows are authoritative for users, rooms, sessions, membership, invitations, join codes, and calls. The JSONL files provide local operational summaries and are not a backup strategy.
 
-For production:
-- Use HTTPS and secure WebSockets.
-- Configure STUN and TURN services.
-- Protect room access.
-- Apply connection and request limits.
-- Monitor server availability.
+## Scaling and deployment boundary
 
-A public tunnel is a development access method, not a complete production hosting solution.
-
-## 7. Future Architecture
-
-Potential improvements:
-- Raspberry Pi deployment.
-- Persistent room management.
-- User authentication.
-- Group audio calls.
-- TURN server integration.
-- Optional message system.
-- Administrative dashboard.
-- Better mobile interface.
-
-## 8. Important Implementation Note
-
-This document describes the intended architecture. Verify each component against the actual source code before treating it as implemented.
-
-**BlueHub principle:** The server manages communication; WebRTC handles real-time media.
-
-## BlueHub V2 implementation update
-
-The current backend uses FastAPI, SQLAlchemy, Alembic, and SQLite. Rooms persist across disconnects and restarts. Room IDs are identifiers only. Signed-in users can request access by entering a room ID; the owner approves or rejects this request in the dashboard. Invitation links use the same owner approval rule. Authenticated WebSockets check active membership before relaying signalling. The server keeps active sockets in process memory, so run one Uvicorn worker. Calls use WebRTC DTLS-SRTP and are not recorded.
-
-## Admin view and one-time room codes
-
-An administrator username is configured with `BLUEHUB_ADMIN_USERNAME`. The admin panel lists usernames and signup/login/logout event times. It does not reveal PINs. The owner can issue a one-time five-digit code for a room; it expires after ten minutes and grants membership once. Joining by room ID remains an owner-approved request flow.
+One worker is required for the current in-memory WebSocket state and rate limiter. HTTPS is required for phone camera/microphone use; public access also needs deliberate TLS, origin, cookie, firewall, TURN, backup, and monitoring configuration. A temporary tunnel provides a route to the local app but does not provide production hardening.

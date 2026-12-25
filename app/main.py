@@ -34,6 +34,7 @@ from .auth import (
     validate_pin,
     validate_username,
 )
+from .admin_server import admin_router
 from .config import BASE_DIR, settings
 from .database import SessionLocal, get_db
 from .models import (
@@ -53,7 +54,8 @@ from .rate_limit import allow
 from .schemas import Credentials, InviteToken, RoomCreate, signal_adapter
 from .security import hash_pin, new_token, random_room_id, token_hash, verify_pin
 
-app = FastAPI(title="BlueHub V2", version="2.0.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="BlueHub", version="2.3.0", docs_url=None, redoc_url=None)
+app.include_router(admin_router)
 logger = logging.getLogger("bluehub.audit")
 connections: dict[str, dict[int, WebSocket]] = {}
 connection_loops: dict[str, dict[int, Any]] = {}
