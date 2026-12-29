@@ -62,7 +62,7 @@ Create a room from the dashboard. The owner can invite someone with an invitatio
 
 ## Calls
 
-Audio starts first. Each participant must allow microphone access. During an audio call, one person can request video and the other must accept. Video and audio use browser WebRTC with DTLS-SRTP media encryption. STUN helps browsers establish a direct route; some networks need a configured TURN service.
+Audio starts first. Each participant must allow microphone access. Use **Turn on walkie-talkie**, then press and hold **Hold to talk** to transmit; releasing the button mutes the microphone again. Turn the mode off to return to a normal open-mic call. During an audio call, one person can request video and the other must accept. Video and audio use browser WebRTC with DTLS-SRTP media encryption. STUN helps browsers establish a direct route; some networks need a configured TURN service.
 
 `localhost` is suitable for local computer testing. Phone camera and microphone features require HTTPS. The project does not currently record calls or upload voice/video to the server.
 

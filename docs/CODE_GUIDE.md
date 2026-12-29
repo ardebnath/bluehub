@@ -134,7 +134,7 @@ This is the main browser controller. It:
 2. Loads rooms, pending requests, and devices after sign-in.
 3. Creates rooms, requests access by room ID, creates/redeems one-time codes, and handles invitations.
 4. Opens the room WebSocket and relays browser WebRTC offers, answers, and ICE candidates.
-5. Starts with microphone audio and coordinates peer consent before adding video.
+5. Starts with microphone audio, supports normal mute or press-and-hold walkie-talkie mode, and coordinates peer consent before adding video.
 6. Updates call status, reconnect behavior, mute, camera, and hang-up controls.
 
 Use `textContent` for user-provided values when creating UI elements. Do not insert usernames, room names, or server messages as raw HTML.
