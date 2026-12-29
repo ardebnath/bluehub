@@ -16,6 +16,8 @@ const state = {
   ignoreOffer: false,
   pendingCandidates: [],
   muted: false,
+  pttMode: false,
+  pttHeld: false,
   timer: 0,
   timerHandle: null,
   reconnects: 0,
@@ -452,6 +454,7 @@ async function startCall() {
     createPeer();
     await microphone();
     $("muteBtn").disabled =
+      $("pttModeBtn").disabled =
       $("endBtn").disabled =
       $("videoBtn").disabled =
         false;
@@ -486,6 +489,7 @@ async function handleMessage(m) {
     const p = createPeer();
     await microphone();
     $("muteBtn").disabled =
+      $("pttModeBtn").disabled =
       $("endBtn").disabled =
       $("videoBtn").disabled =
         false;
@@ -610,11 +614,17 @@ function cleanup(sendEnd = true) {
   $("remoteVideo").classList.remove("visible");
   state.pendingCandidates = [];
   state.videoAllowed = state.muted = false;
+  state.pttMode = state.pttHeld = false;
   if (state.timerHandle) clearInterval(state.timerHandle);
   state.timerHandle = null;
   $("duration").hidden = true;
-  $("muteBtn").disabled = $("endBtn").disabled = $("videoBtn").disabled = true;
+  $("muteBtn").disabled = $("pttModeBtn").disabled = $("pttBtn").disabled = true;
+  $("endBtn").disabled = $("videoBtn").disabled = true;
   $("muteBtn").textContent = "Mute microphone";
+  $("muteBtn").hidden = false;
+  $("pttModeBtn").textContent = "Turn on walkie-talkie";
+  $("pttBtn").hidden = true;
+  $("pttBtn").classList.remove("ptt-active");
   $("videoBtn").textContent = "Request video";
   $("cameraSwitchBtn").hidden = true;
   $("videoRequest").hidden = true;
@@ -706,13 +716,63 @@ $("logoutBtn").onclick = async () => {
 $("callBtn").onclick = startCall;
 $("muteBtn").onclick = () => {
   state.muted = !state.muted;
-  state.localStream
-    ?.getAudioTracks()
-    .forEach((t) => (t.enabled = !state.muted));
+  applyMicrophoneState();
   $("muteBtn").textContent = state.muted
     ? "Unmute microphone"
     : "Mute microphone";
 };
+function applyMicrophoneState() {
+  const enabled = state.pttMode ? state.pttHeld : !state.muted;
+  state.localStream?.getAudioTracks().forEach((track) => {
+    track.enabled = enabled;
+  });
+}
+function setWalkieTalkieMode(enabled) {
+  state.pttMode = enabled;
+  state.pttHeld = false;
+  $("pttModeBtn").textContent = enabled
+    ? "Turn off walkie-talkie"
+    : "Turn on walkie-talkie";
+  $("pttBtn").hidden = !enabled;
+  $("muteBtn").hidden = enabled;
+  $("pttBtn").classList.remove("ptt-active");
+  applyMicrophoneState();
+  status(
+    enabled
+      ? "Walkie-talkie on. Hold Push to talk to speak."
+      : "Walkie-talkie off. Microphone is live.",
+    enabled ? "wait" : "live",
+  );
+}
+function setTalking(held) {
+  if (!state.pttMode || $("pttBtn").disabled) return;
+  state.pttHeld = held;
+  $("pttBtn").classList.toggle("ptt-active", held);
+  $("pttBtn").textContent = held ? "Talking — release to mute" : "Hold to talk";
+  applyMicrophoneState();
+}
+$("pttModeBtn").onclick = () => setWalkieTalkieMode(!state.pttMode);
+$("pttBtn").addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  $("pttBtn").setPointerCapture(event.pointerId);
+  setTalking(true);
+});
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  $("pttBtn").addEventListener(eventName, () => setTalking(false));
+}
+$("pttBtn").addEventListener("keydown", (event) => {
+  if (event.code === "Space" || event.code === "Enter") {
+    event.preventDefault();
+    setTalking(true);
+  }
+});
+$("pttBtn").addEventListener("keyup", (event) => {
+  if (event.code === "Space" || event.code === "Enter") {
+    event.preventDefault();
+    setTalking(false);
+  }
+});
+$("pttBtn").addEventListener("contextmenu", (event) => event.preventDefault());
 $("videoBtn").onclick = videoAction;
 $("cameraSwitchBtn").onclick = switchCamera;
 $("acceptVideoBtn").onclick = () => videoResponse(true);
